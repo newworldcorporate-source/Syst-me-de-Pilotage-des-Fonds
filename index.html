@@ -302,13 +302,12 @@
 <button id="btnAssistant" onclick="toggleAssistant()" style="position:fixed; bottom:20px; right:20px; width:60px; height:60px; background:linear-gradient(135deg,#1a237e,#283593); color:white; border:none; border-radius:50%; font-size:1.5em; cursor:pointer; box-shadow:0 5px 20px rgba(0,0,0,0.3); z-index:999;">🤖</button>
 
 <script>
-const passwords = {
-    "ASN": "asn2026", "Bureau National": "bn2026", "CRB Ouest": "ouest2026",
-    "CRB KATANGA": "katanga2026", "CRB KASAI OCCIDENTAL": "kasaiocc2026",
-    "CRB KASAI ORIENTAL": "kasaior2026", "CRB SUD KIVU": "sudkivu2026",
-    "CRB NORD KIVU": "nordkivu2026", "CRB PROVINCE ORIENTALE": "orientale2026",
-    "CRB LUALABA": "lualaba2026", "CRB BANDUNDU": "bandundu2026", "CRB EQUATEUR": "equateur2026"
-};
+// Les codes d accès sont vérifiés par le serveur (script Google), plus dans la page.
+const STRUCTURES = ["Bureau National","CRB Ouest","CRB KATANGA","CRB KASAI OCCIDENTAL","CRB KASAI ORIENTAL","CRB SUD KIVU","CRB NORD KIVU","CRB PROVINCE ORIENTALE","CRB LUALABA","CRB BANDUNDU","CRB EQUATEUR"];
+const ORDRE_MOIS = ["Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre","Janvier","Février","Mars","Avril"];
+const CHAMPS_CUMULES = ["fn","fd","loyers","temples","international","continental","mausolee","socioEco","fnTransmis","marquesTransmis","loyersTransmis","eduASL","approfondissement","autresSeances"];
+const CHAMPS_DERNIER_MOIS = ["totalCroyants","amis","totalAsl","aslActives","totalGroupements","grpActifs","totalEntreprises","entreprisesContrib","totalAsst","asstActifs","secteurs"];
+let codeAcces = null;
 
 let currentUser = null;
 let donnees = JSON.parse(localStorage.getItem('donnees_asn')) || [];
@@ -320,16 +319,61 @@ const GOOGLE_SHEETS_URL = 'https://script.google.com/macros/s/AKfycbx4_KqSK_aBY7
 function login() {
     const region = document.getElementById('regionSelect').value;
     const password = document.getElementById('passwordInput').value;
-    if (region && passwords[region] === password) {
+    const erreur = document.getElementById('errorMsg');
+    if (!region || !password) { erreur.style.display = 'block'; return; }
+    erreur.style.display = 'none';
+    document.body.style.cursor = 'wait';
+    lireServeur(region, password).then(rep => {
+        document.body.style.cursor = '';
+        if (!rep || rep.status !== 'ok') { erreur.style.display = 'block'; return; }
         currentUser = region;
+        codeAcces = password;
+        fusionner(rep);
         document.getElementById('loginPage').style.display = 'none';
         document.getElementById('dashboardPage').style.display = 'block';
         document.getElementById('regionName').textContent = region;
         document.getElementById('vueASN').style.display = (currentUser === 'ASN') ? 'block' : 'none';
         document.getElementById('vueCRB').style.display = (currentUser !== 'ASN') ? 'block' : 'none';
-        document.getElementById('errorMsg').style.display = 'none';
         afficher();
-    } else { document.getElementById('errorMsg').style.display = 'block'; }
+    }).catch(() => {
+        document.body.style.cursor = '';
+        alert('Connexion au serveur impossible. Vérifiez votre connexion internet et réessayez.');
+    });
+}
+// Lit les données enregistrées dans le Google Sheet (le serveur vérifie le code d'accès)
+function lireServeur(structure, code) {
+    return fetch(GOOGLE_SHEETS_URL + '?action=lire&structure=' + encodeURIComponent(structure) + '&code=' + encodeURIComponent(code)).then(r => r.json());
+}
+// Ajoute à ce navigateur les données du serveur. Pour sa propre structure, une saisie locale non encore synchronisée est conservée.
+function fusionner(rep) {
+    (rep.donnees || []).forEach(sd => {
+        const i = donnees.findIndex(d => d.region === sd.region && String(d.mois) === String(sd.mois) && (parseInt(d.exercice) || 183) === (parseInt(sd.exercice) || 183));
+        if (i < 0) donnees.push(sd);
+        else if (sd.region !== currentUser) donnees[i] = sd;
+    });
+    Object.keys(rep.acteurs || {}).forEach(reg => {
+        const local = baseActeurs[reg] || [];
+        const cle = a => (a.date || '') + '|' + a.nom + '|' + a.mois;
+        const vus = new Set(local.map(cle));
+        rep.acteurs[reg].forEach(a => { if (!vus.has(cle(a))) local.push(a); });
+        baseActeurs[reg] = local;
+    });
+    localStorage.setItem('donnees_asn', JSON.stringify(donnees));
+    localStorage.setItem('base_acteurs', JSON.stringify(baseActeurs));
+}
+// Une ligne par structure : fonds additionnés sur l'exercice, effectifs du dernier mois saisi
+function agreger() {
+    const ex = Math.max(183, ...donnees.map(d => parseInt(d.exercice) || 183));
+    const g = {};
+    donnees.filter(d => (parseInt(d.exercice) || 183) === ex).forEach(d => {
+        const r = g[d.region] || (g[d.region] = {region: d.region, exercice: ex, rang: -1, nbMois: 0, commentaires: '', suggestions: '', defis: ''});
+        r.nbMois++;
+        CHAMPS_CUMULES.forEach(k => r[k] = (r[k] || 0) + (Number(d[k]) || 0));
+        const rang = ORDRE_MOIS.indexOf(d.mois);
+        if (rang >= r.rang) { r.rang = rang; r.mois = d.mois; CHAMPS_DERNIER_MOIS.forEach(k => r[k] = Number(d[k]) || 0); }
+        ['commentaires', 'suggestions', 'defis'].forEach(k => { if (d[k] && String(d[k]).trim()) r[k] += (r[k] ? ' | ' : '') + d.mois + ' : ' + d[k]; });
+    });
+    return Object.values(g);
 }
 function logout() { currentUser = null; document.getElementById('loginPage').style.display = 'block'; document.getElementById('dashboardPage').style.display = 'none'; }
 function getTaux(num, den) { return den > 0 ? Math.round(num/den*100) : 0; }
@@ -343,6 +387,7 @@ function trierTableau(col) {
 
 function afficher() {
     if (currentUser === 'ASN') {
+        const donnees = agreger();
         const totalFN = donnees.reduce((s,d) => s + (d.fn||0), 0);
         const totalFD = donnees.reduce((s,d) => s + (d.fd||0), 0);
         const totalLoyers = donnees.reduce((s,d) => s + (d.loyers||0), 0);
@@ -403,13 +448,13 @@ function afficher() {
         document.getElementById('detailBody').innerHTML = detailHTML;
         document.getElementById('difficultesContent').innerHTML = donnees.filter(d => (d.commentaires && d.commentaires.trim()) || (d.suggestions && d.suggestions.trim()) || (d.defis && d.defis.trim())).length === 0 ? '<p>Aucune observation signalée.</p>' : donnees.filter(d => (d.commentaires && d.commentaires.trim()) || (d.suggestions && d.suggestions.trim()) || (d.defis && d.defis.trim())).map(d => `<div class="difficulte-item"><strong>${d.region} :</strong><br>💬 ${d.commentaires||'-'}<br>💡 ${d.suggestions||'-'}<br>⚠️ ${d.defis||'-'}</div>`).join('');
         
-        const nonSoumis = donnees.filter(d => (d.fn||0) === 0 && (d.amis||0) === 0);
+        const nonSoumis = STRUCTURES.filter(s => !donnees.some(d => d.region === s && ((d.fn||0) > 0 || (d.amis||0) > 0))).map(s => ({region: s}));
         let dec = '';
         if (nonSoumis.length) dec += `<div class="decision-item">📞 Contacter ${nonSoumis.map(d=>d.region).join(', ')}.</div>`;
         dec += `<div class="decision-item">💡 Posez vos questions à l'assistant IA (🤖).</div>`;
         document.getElementById('decisionsContent').innerHTML = dec;
     } else {
-        const d = donnees.find(x => x.region === currentUser) || {};
+        const d = agreger().find(x => x.region === currentUser) || {};
         const marques = (d.temples||0)+(d.international||0)+(d.continental||0)+(d.mausolee||0)+(d.socioEco||0);
         document.getElementById('monTotalCroyants').textContent = (d.totalCroyants||0).toLocaleString();
         document.getElementById('monTauxAmis').textContent = getTaux(d.amis||0, d.totalCroyants||0) + '%';
@@ -445,10 +490,14 @@ function synchroniserGoogleSheets() {
     document.getElementById('syncMsg').style.display = 'block'; document.getElementById('syncMsg').textContent = '🔄 Sync...'; document.getElementById('syncMsg').style.background = '#e3f2fd';
     const form = document.createElement('form'); form.method = 'POST'; form.action = GOOGLE_SHEETS_URL; form.target = 'hiddenFrame';
     const input = document.createElement('input'); input.type = 'hidden'; input.name = 'data';
-    input.value = JSON.stringify({action:'export', donnees: donnees, baseActeurs: baseActeurs});
+    const aEnvoyer = currentUser === 'ASN' ? donnees : donnees.filter(d => d.region === currentUser);
+    const acteursAEnvoyer = currentUser === 'ASN' ? baseActeurs : (baseActeurs[currentUser] ? {[currentUser]: baseActeurs[currentUser]} : {});
+    input.value = JSON.stringify({action:'export', structure: currentUser, code: codeAcces, donnees: aEnvoyer, baseActeurs: acteursAEnvoyer});
     form.appendChild(input); document.body.appendChild(form); form.submit(); document.body.removeChild(form);
     document.getElementById('syncMsg').textContent = '✅ Données envoyées !'; document.getElementById('syncMsg').style.background = '#e8f5e9';
     setTimeout(() => document.getElementById('syncMsg').style.display = 'none', 5000);
+    // Relit le serveur quelques secondes plus tard pour afficher les données à jour
+    setTimeout(() => { lireServeur(currentUser, codeAcces).then(rep => { if (rep && rep.status === 'ok') { fusionner(rep); afficher(); } }).catch(() => {}); }, 6000);
 }
 function resetDonnees() { if (confirm('⚠️ Remettre à zéro ?')) { localStorage.removeItem('donnees_asn'); localStorage.removeItem('base_acteurs'); location.reload(); } }
 
@@ -459,7 +508,8 @@ function soumettreDonnees() {
     }
     
     var moisActuel = document.getElementById('mois').value;
-    var existant = donnees.findIndex(d => d.region === currentUser && d.mois === moisActuel);
+    var exerciceActuel = parseInt(document.getElementById('exercice').value) || 183;
+    var existant = donnees.findIndex(d => d.region === currentUser && d.mois === moisActuel && (parseInt(d.exercice) || 183) === exerciceActuel);
     
     if (existant >= 0) {
         var d = donnees[existant];
@@ -560,9 +610,10 @@ function poserQuestion() {
     document.getElementById('questionInput').value = ''; messages.scrollTop = messages.scrollHeight;
 }
 function analyserQuestion(q) {
+    const donnees = agreger();
     const totalFN = donnees.reduce((s,d) => s + (d.fn||0), 0);
     const nbReponses = donnees.filter(d => (d.fn||0) > 0 || (d.amis||0) > 0).length;
-    const nonSoumis = donnees.filter(d => (d.fn||0) === 0 && (d.amis||0) === 0);
+    const nonSoumis = STRUCTURES.filter(s => !donnees.some(d => d.region === s && ((d.fn||0) > 0 || (d.amis||0) > 0))).map(s => ({region: s}));
     const trieFN = [...donnees].sort((a,b) => (b.fn||0) - (a.fn||0));
     const totalCroyants = donnees.reduce((s,d) => s + (d.totalCroyants||0), 0);
     const totalAmis = donnees.reduce((s,d) => s + (d.amis||0), 0);
