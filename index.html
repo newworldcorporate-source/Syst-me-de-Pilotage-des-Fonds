@@ -265,23 +265,38 @@
 </div>
 
 <div class="modal" id="modalBaseDonnees">
-    <div class="modal-content">
-        <h3>🗄️ BASE DE DONNÉES DES ACTEURS — <span id="dbRegion"></span></h3>
+    <div class="modal-content" style="max-width:920px;">
+        <h3>🗄️ BASE DES ACTEURS — <span id="dbRegion"></span></h3>
+        <div id="choixRegionActeurs" class="form-group" style="display:none; margin-bottom:12px;"><label>Structure à consulter</label><select id="regionActeurs" onchange="regionActeursCourante=this.value; afficherActeurs();"></select></div>
+
+        <div id="zoneRegistre">
+            <h4 style="color:#1a237e; margin:6px 0;">1. Registre des acteurs <span style="font-weight:normal; font-size:0.8em; color:#555;">(à remplir une seule fois, puis à tenir à jour)</span></h4>
+            <div class="form-row">
+                <div class="form-group"><label>Type d'acteur</label><select id="typeActeur"><option value="asl">ASL</option><option value="groupement">Groupement (avec programme de croissance)</option><option value="assistant">Assistant trésorier</option><option value="entreprise">Entreprise d'inspiration bahá'íe</option></select></div>
+                <div class="form-group"><label>Nom</label><input type="text" id="nomActeur" placeholder="Ex. : ASL de Mbandaka II"></div>
+                <div class="form-group"><label>Localisation</label><input type="text" id="localisationActeur" placeholder="Village / quartier"></div>
+            </div>
+            <button class="btn-submit" onclick="ajouterActeur()" style="margin-bottom:10px;">➕ Ajouter au registre</button>
+        </div>
+        <div class="box" style="max-height:220px; overflow-y:auto;">
+            <table><thead><tr><th>Type</th><th>Nom</th><th>Localisation</th><th id="colSupprimer">Retirer</th></tr></thead><tbody id="registreBody"></tbody></table>
+        </div>
+
+        <h4 style="color:#1a237e; margin:14px 0 6px;">2. Activité du mois</h4>
         <div class="form-row">
-            <div class="form-group"><label>Type d'acteur</label><select id="typeActeur"><option value="ami">Ami (Croyant)</option><option value="asl">ASL</option><option value="groupement">Groupement</option><option value="entreprise">Entreprise Bahá'íe</option><option value="assistant">Assistant Trésorier</option></select></div>
-            <div class="form-group"><label>Nom</label><input type="text" id="nomActeur" placeholder="Nom de l'acteur"></div>
-            <div class="form-group"><label>Localisation</label><input type="text" id="localisationActeur" placeholder="Village/Quartier"></div>
+            <div class="form-group"><label>Exercice</label><input type="number" id="exerciceActeur" value="183" onchange="afficherActeurs()"></div>
+            <div class="form-group"><label>Mois</label><select id="moisActeur" onchange="afficherActeurs()"><option>Mai</option><option>Juin</option><option>Juillet</option><option>Août</option><option>Septembre</option><option>Octobre</option><option>Novembre</option><option>Décembre</option><option>Janvier</option><option>Février</option><option>Mars</option><option>Avril</option></select></div>
+            <div class="form-group"><label>Résumé du mois</label><div id="resumeActeurs" style="font-size:0.8em; padding-top:6px;"></div></div>
         </div>
-        <div class="form-row">
-            <div class="form-group"><label>Statut</label><select id="statutActeur"><option value="actif">Actif (a contribué)</option><option value="inactif">Inactif (n'a pas contribué)</option></select></div>
-            <div class="form-group"><label>Montant contribué (USD)</label><input type="text" inputmode="decimal" id="montantActeur" value="0"></div>
-            <div class="form-group"><label>Mois</label><select id="moisActeur"><option>Mai</option><option>Juin</option><option>Juillet</option><option>Août</option><option>Septembre</option><option>Octobre</option><option>Novembre</option><option>Décembre</option><option>Janvier</option><option>Février</option><option>Mars</option><option>Avril</option></select></div>
+        <p id="aideActivite" style="font-size:0.78em; color:#555; margin:0 0 6px;">Cochez les acteurs actifs ce mois-ci (ont collecté, reçu ou servi). Le montant est facultatif.</p>
+        <div class="box" style="max-height:260px; overflow-y:auto;">
+            <table><thead><tr><th>Actif ce mois</th><th>Type</th><th>Nom</th><th>Montant (USD)</th></tr></thead><tbody id="activiteBody"></tbody></table>
         </div>
-        <button class="btn-submit" onclick="ajouterActeur()" style="margin-bottom:15px;">➕ Ajouter l'acteur</button>
-        
-        <div class="box" style="max-height:300px; overflow-y:auto;">
-            <table><thead><tr><th>Type</th><th>Nom</th><th>Localisation</th><th>Statut</th><th>Montant</th><th>Mois</th><th>Action</th></tr></thead><tbody id="acteursBody"></tbody></table>
+        <div id="boutonsActivite" style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px;">
+            <button class="btn-submit" onclick="enregistrerActivite()">💾 Enregistrer le mois</button>
+            <button class="btn-submit" style="background:#1565c0;" onclick="reporterDansRapport()">📋 Reporter les totaux dans le rapport du mois</button>
         </div>
+        <div id="listeInactifs" style="font-size:0.85em; margin-top:10px;"></div>
         <button onclick="fermerBaseDonnees()" style="width:100%; margin-top:15px; padding:14px; background:#1a237e; color:white; border:none; border-radius:8px; font-size:1.1em; font-weight:bold; cursor:pointer;">❌ FERMER</button>
     </div>
 </div>
@@ -352,11 +367,9 @@ function fusionner(rep) {
         else if (sd.region !== currentUser) donnees[i] = sd;
     });
     Object.keys(rep.acteurs || {}).forEach(reg => {
-        const local = baseActeurs[reg] || [];
-        const cle = a => (a.date || '') + '|' + a.nom + '|' + a.mois;
-        const vus = new Set(local.map(cle));
-        rep.acteurs[reg].forEach(a => { if (!vus.has(cle(a))) local.push(a); });
-        baseActeurs[reg] = local;
+        const local = baseActeurs[reg];
+        if (reg === currentUser && local && !Array.isArray(local) && local.modifie) return; // saisie locale non encore synchronisée
+        baseActeurs[reg] = reconstruireActeurs(rep.acteurs[reg]);
     });
     localStorage.setItem('donnees_asn', JSON.stringify(donnees));
     localStorage.setItem('base_acteurs', JSON.stringify(baseActeurs));
@@ -377,6 +390,14 @@ function agreger() {
 }
 function logout() { currentUser = null; document.getElementById('loginPage').style.display = 'block'; document.getElementById('dashboardPage').style.display = 'none'; }
 function getTaux(num, den) { return den > 0 ? Math.round(num/den*100) : 0; }
+// Part des fonds dus au Bureau National qui reste en région.
+// Dû = 20 % du Fonds National + 100 % des fonds marqués + 100 % des loyers (le Fonds de délégation reste en région).
+function tauxThesaurisation(d) {
+    const marques = (d.temples||0)+(d.international||0)+(d.continental||0)+(d.mausolee||0)+(d.socioEco||0);
+    const du = 0.20*(d.fn||0) + marques + (d.loyers||0);
+    const transmis = (d.fnTransmis||0) + (d.marquesTransmis||0) + (d.loyersTransmis||0);
+    return getTaux(Math.max(0, du - transmis), du);
+}
 function getStatutThesaurisation(taux) { if (taux > 50) return ['🔴 THÉSAURISATION', 'statut-red']; if (taux > 20) return ['🟠 RISQUE', 'statut-orange']; if (taux > 0) return ['🟡 LÉGER', 'statut-yellow']; return ['🟢 OK', 'statut-green']; }
 
 function trierTableau(col) {
@@ -425,7 +446,7 @@ function afficher() {
         document.getElementById('tauxTransmissionMarques').textContent = getTaux(marquesTransmis, totalMarques) + '%';
         document.getElementById('loyersTransmis').textContent = loyersTransmis.toLocaleString() + ' USD';
         document.getElementById('tauxTransmissionLoyers').textContent = getTaux(loyersTransmis, totalLoyers) + '%';
-        document.getElementById('tauxThesaurisation').textContent = getTaux(Math.max(0,totalFN-fnTransmis-totalFD-totalMarques+marquesTransmis-totalLoyers+loyersTransmis), Math.max(totalFN,1)) + '%';
+        document.getElementById('tauxThesaurisation').textContent = tauxThesaurisation({fn: totalFN, temples: totalMarques, loyers: totalLoyers, fnTransmis: fnTransmis, marquesTransmis: marquesTransmis, loyersTransmis: loyersTransmis}) + '%';
 
         let trie = [...donnees];
         if (ordreTri.colonne === 'region') trie.sort((a,b) => ordreTri.asc ? b.region.localeCompare(a.region) : a.region.localeCompare(b.region));
@@ -435,7 +456,7 @@ function afficher() {
         let detailHTML = '';
         trie.forEach(d => {
             const marques = (d.temples||0)+(d.international||0)+(d.continental||0)+(d.mausolee||0)+(d.socioEco||0);
-            const [stTexte, stClasse] = getStatutThesaurisation(getTaux(Math.max(0,(d.fn||0)-(d.fnTransmis||0)-(d.fd||0)-marques+(d.marquesTransmis||0)-(d.loyers||0)+(d.loyersTransmis||0)), Math.max((d.fn||0),1)));
+            const [stTexte, stClasse] = getStatutThesaurisation(tauxThesaurisation(d));
             detailHTML += `<tr>
                 <td><strong>${d.region}</strong></td><td>${(d.fn||0).toLocaleString()}</td><td>${(d.fd||0).toLocaleString()}</td>
                 <td>${(d.totalCroyants||0).toLocaleString()}</td><td>${getTaux(d.amis||0,d.totalCroyants||0)}%</td>
@@ -477,7 +498,7 @@ function afficher() {
         document.getElementById('monTauxFn').textContent = getTaux(d.fnTransmis||0, (d.fn||0)*0.20)+'%';
         document.getElementById('monMarquesTransmis').textContent = (d.marquesTransmis||0).toLocaleString()+' USD';
         document.getElementById('monLoyersTransmis').textContent = (d.loyersTransmis||0).toLocaleString()+' USD';
-        document.getElementById('monThesaurisation').textContent = getTaux(Math.max(0,(d.fn||0)-(d.fnTransmis||0)-(d.fd||0)-marques+(d.marquesTransmis||0)-(d.loyers||0)+(d.loyersTransmis||0)), Math.max((d.fn||0),1))+'%';
+        document.getElementById('monThesaurisation').textContent = tauxThesaurisation(d)+'%';
         document.getElementById('monEduASL').textContent = d.eduASL||0;
         document.getElementById('monSecteurs').textContent = d.secteurs||0;
         document.getElementById('monApprofondissement').textContent = d.approfondissement||0;
@@ -491,7 +512,9 @@ function synchroniserGoogleSheets() {
     const form = document.createElement('form'); form.method = 'POST'; form.action = GOOGLE_SHEETS_URL; form.target = 'hiddenFrame';
     const input = document.createElement('input'); input.type = 'hidden'; input.name = 'data';
     const aEnvoyer = currentUser === 'ASN' ? donnees : donnees.filter(d => d.region === currentUser);
-    const acteursAEnvoyer = currentUser === 'ASN' ? baseActeurs : (baseActeurs[currentUser] ? {[currentUser]: baseActeurs[currentUser]} : {});
+    const acteursAEnvoyer = {};
+    (currentUser === 'ASN' ? [] : [currentUser]).forEach(reg => { if (baseActeurs[reg]) { acteursAEnvoyer[reg] = aplatirActeurs(reg); baseActeurs[reg].modifie = false; } });
+    localStorage.setItem('base_acteurs', JSON.stringify(baseActeurs));
     input.value = JSON.stringify({action:'export', structure: currentUser, code: codeAcces, donnees: aEnvoyer, baseActeurs: acteursAEnvoyer});
     form.appendChild(input); document.body.appendChild(form); form.submit(); document.body.removeChild(form);
     document.getElementById('syncMsg').textContent = '✅ Données envoyées !'; document.getElementById('syncMsg').style.background = '#e8f5e9';
@@ -588,31 +611,150 @@ function soumettreDonnees() {
     console.log('✅ Données sauvegardées pour', currentUser, moisActuel, data);
 }
 
-function ouvrirBaseDonnees() { document.getElementById('dbRegion').textContent = currentUser; document.getElementById('modalBaseDonnees').style.display = 'flex'; afficherActeurs(); }
+// ===== BASE DES ACTEURS : un registre par structure + l'activité de chaque mois =====
+const TYPES_ACTEURS = {asl: '🏛️ ASL', groupement: '🏘️ Groupement', assistant: '👷 Assistant trésorier', entreprise: '🏢 Entreprise'};
+let regionActeursCourante = null;
+function nouvelId() { return 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+// Convertit l'ancien format (liste de lignes) en registre + activité
+function structActeurs(reg) {
+    let b = baseActeurs[reg];
+    if (!b || Array.isArray(b)) {
+        const ancien = Array.isArray(b) ? b : [];
+        b = {registre: [], activite: {}};
+        ancien.forEach(a => {
+            if (!TYPES_ACTEURS[a.type]) return;
+            const id = nouvelId();
+            b.registre.push({id, type: a.type, nom: a.nom, localisation: a.localisation || ''});
+            const cle = '183|' + (a.mois || 'Mai');
+            (b.activite[cle] = b.activite[cle] || {})[id] = {actif: a.statut === 'actif', montant: Number(a.montant) || 0};
+        });
+        baseActeurs[reg] = b;
+    }
+    b.registre = b.registre || []; b.activite = b.activite || {};
+    return b;
+}
+function sauverActeurs(reg) { baseActeurs[reg].modifie = true; localStorage.setItem('base_acteurs', JSON.stringify(baseActeurs)); }
+function cleMoisActeurs() { return (parseInt(document.getElementById('exerciceActeur').value) || 183) + '|' + document.getElementById('moisActeur').value; }
+// Format envoyé au Google Sheet (colonnes Type, Nom, Localisation, Statut, Montant, Mois, Date)
+function aplatirActeurs(reg) {
+    const b = structActeurs(reg), lignes = [];
+    b.registre.forEach(a => lignes.push({type: a.type, nom: a.nom, localisation: a.localisation, statut: 'registre', montant: 0, mois: '', date: a.id}));
+    Object.keys(b.activite).forEach(cle => {
+        const [ex, mois] = cle.split('|');
+        Object.keys(b.activite[cle]).forEach(id => {
+            const a = b.registre.find(x => x.id === id); if (!a) return;
+            const v = b.activite[cle][id];
+            lignes.push({type: a.type, nom: a.nom, localisation: '', statut: v.actif ? 'actif' : 'inactif', montant: v.montant || 0, mois, date: id + '|' + ex});
+        });
+    });
+    return lignes;
+}
+function reconstruireActeurs(lignes) {
+    const b = {registre: [], activite: {}};
+    const anciens = lignes.filter(l => l.statut !== 'registre' && String(l.date).indexOf('|') < 0);
+    lignes.filter(l => l.statut === 'registre').forEach(l => b.registre.push({id: String(l.date), type: l.type, nom: l.nom, localisation: l.localisation || ''}));
+    lignes.filter(l => l.statut !== 'registre' && String(l.date).indexOf('|') >= 0).forEach(l => {
+        const [id, ex] = String(l.date).split('|');
+        const cle = ex + '|' + l.mois;
+        (b.activite[cle] = b.activite[cle] || {})[id] = {actif: l.statut === 'actif', montant: Number(l.montant) || 0};
+    });
+    anciens.forEach(l => {
+        if (!TYPES_ACTEURS[l.type]) return;
+        const id = nouvelId();
+        b.registre.push({id, type: l.type, nom: l.nom, localisation: l.localisation || ''});
+        const cle = '183|' + (l.mois || 'Mai');
+        (b.activite[cle] = b.activite[cle] || {})[id] = {actif: l.statut === 'actif', montant: Number(l.montant) || 0};
+    });
+    return b;
+}
+function derniereCle(b) {
+    const rang = cle => { const [ex, m] = cle.split('|'); return (parseInt(ex) || 0) * 100 + ORDRE_MOIS.indexOf(m); };
+    return Object.keys(b.activite).sort((x, y) => rang(y) - rang(x))[0] || null;
+}
+// Liste simple (registre + statut du dernier mois saisi) utilisée par l'assistant
+function listeActeursPlate(reg) {
+    const b = structActeurs(reg), cle = derniereCle(b), act = cle ? b.activite[cle] : {};
+    return b.registre.map(a => ({...a, statut: act[a.id] && act[a.id].actif ? 'actif' : 'inactif', mois: cle ? cle.split('|')[1] : ''}));
+}
+function totauxActeurs(reg, cle) {
+    const b = structActeurs(reg), act = b.activite[cle] || {}, t = {};
+    Object.keys(TYPES_ACTEURS).forEach(k => t[k] = {total: 0, actifs: 0});
+    b.registre.forEach(a => { if (!t[a.type]) return; t[a.type].total++; if (act[a.id] && act[a.id].actif) t[a.type].actifs++; });
+    return t;
+}
+function ouvrirBaseDonnees() {
+    const national = currentUser === 'ASN';
+    if (national) {
+        regionActeursCourante = regionActeursCourante || STRUCTURES[0];
+        document.getElementById('regionActeurs').innerHTML = STRUCTURES.map(s => '<option' + (s === regionActeursCourante ? ' selected' : '') + '>' + s + '</option>').join('');
+    } else regionActeursCourante = currentUser;
+    document.getElementById('choixRegionActeurs').style.display = national ? 'block' : 'none';
+    ['zoneRegistre', 'boutonsActivite', 'aideActivite'].forEach(id => document.getElementById(id).style.display = national ? 'none' : '');
+    document.getElementById('colSupprimer').style.display = national ? 'none' : '';
+    document.getElementById('exerciceActeur').value = document.getElementById('exercice').value || 183;
+    document.getElementById('moisActeur').value = document.getElementById('mois').value;
+    document.getElementById('modalBaseDonnees').style.display = 'flex';
+    afficherActeurs();
+}
 function fermerBaseDonnees() { document.getElementById('modalBaseDonnees').style.display = 'none'; }
 function ajouterActeur() {
+    const reg = regionActeursCourante, b = structActeurs(reg);
     const type = document.getElementById('typeActeur').value;
     const nom = document.getElementById('nomActeur').value.trim();
     const localisation = document.getElementById('localisationActeur').value.trim();
-    const statut = document.getElementById('statutActeur').value;
-    const montant = nombre('montantActeur') || 0;
-    const mois = document.getElementById('moisActeur').value;
-    if (!nom) { alert('Veuillez entrer un nom'); return; }
-    if (!baseActeurs[currentUser]) baseActeurs[currentUser] = [];
-    baseActeurs[currentUser].push({type, nom, localisation, statut, montant, mois, date: new Date().toISOString()});
-    localStorage.setItem('base_acteurs', JSON.stringify(baseActeurs));
-    document.getElementById('nomActeur').value = ''; document.getElementById('localisationActeur').value = ''; document.getElementById('montantActeur').value = '0';
+    if (!nom) { alert('Veuillez entrer un nom.'); return; }
+    if (b.registre.some(a => a.type === type && a.nom.toLowerCase() === nom.toLowerCase())) { alert('Cet acteur est déjà dans le registre.'); return; }
+    b.registre.push({id: nouvelId(), type, nom, localisation});
+    sauverActeurs(reg);
+    document.getElementById('nomActeur').value = ''; document.getElementById('localisationActeur').value = '';
     afficherActeurs();
 }
-function supprimerActeur(index) { if (confirm('Supprimer ?')) { baseActeurs[currentUser].splice(index, 1); localStorage.setItem('base_acteurs', JSON.stringify(baseActeurs)); afficherActeurs(); } }
-function afficherActeurs() {
-    const acteurs = baseActeurs[currentUser] || [];
-    let html = acteurs.length === 0 ? '<tr><td colspan="7">Aucun acteur enregistré.</td></tr>' : '';
-    acteurs.forEach((a, i) => {
-        const sc = a.statut === 'actif' ? 'statut-green' : 'statut-red';
-        html += `<tr><td>${a.type==='ami'?'👤':a.type==='asl'?'🏛️':a.type==='groupement'?'🏘️':a.type==='entreprise'?'🏢':'👷'} ${a.type}</td><td>${a.nom}</td><td>${a.localisation||'-'}</td><td><span class="${sc}">${a.statut}</span></td><td>${a.montant.toLocaleString()} USD</td><td>${a.mois}</td><td><button onclick="supprimerActeur(${i})" style="background:#f44336;color:white;border:none;padding:4px 8px;border-radius:4px;cursor:pointer;">🗑️</button></td></tr>`;
+function supprimerActeur(id) {
+    const reg = regionActeursCourante, b = structActeurs(reg);
+    const a = b.registre.find(x => x.id === id);
+    if (!a || !confirm('Retirer « ' + a.nom + ' » du registre ? Son historique sera aussi retiré.')) return;
+    b.registre = b.registre.filter(x => x.id !== id);
+    Object.keys(b.activite).forEach(cle => delete b.activite[cle][id]);
+    sauverActeurs(reg); afficherActeurs();
+}
+function enregistrerActivite(silencieux) {
+    const reg = regionActeursCourante, b = structActeurs(reg), cle = cleMoisActeurs(), act = {};
+    b.registre.forEach(a => {
+        const c = document.getElementById('actif_' + a.id), m = document.getElementById('montant_' + a.id);
+        const montant = m ? (parseFloat(String(m.value).replace(/\s/g, '').replace(',', '.')) || 0) : 0;
+        act[a.id] = {actif: !!(c && c.checked), montant};
     });
-    document.getElementById('acteursBody').innerHTML = html;
+    b.activite[cle] = act;
+    sauverActeurs(reg);
+    afficherActeurs();
+    if (!silencieux) alert('✅ Activité de ' + cle.split('|')[1] + ' enregistrée. Pensez à cliquer sur « Sync Cloud ».');
+}
+function reporterDansRapport() {
+    if (!regionActeursCourante || currentUser === 'ASN') return;
+    enregistrerActivite(true);
+    const cle = cleMoisActeurs(), t = totauxActeurs(regionActeursCourante, cle);
+    const champs = {totalAslInput: t.asl.total, aslActivesInput: t.asl.actifs, totalGroupementsInput: t.groupement.total, grpActifsInput: t.groupement.actifs, totalAsstInput: t.assistant.total, asstActifsInput: t.assistant.actifs, totalEntreprisesInput: t.entreprise.total, entreprisesContribInput: t.entreprise.actifs};
+    Object.keys(champs).forEach(id => { const e = document.getElementById(id); if (e) e.value = champs[id]; });
+    document.getElementById('exercice').value = cle.split('|')[0];
+    document.getElementById('mois').value = cle.split('|')[1];
+    fermerBaseDonnees();
+    alert('✅ Totaux de ' + cle.split('|')[1] + ' reportés dans le rapport mensuel (ASL, groupements, assistants trésoriers, entreprises). Complétez les autres champs, puis cliquez sur « ENVOYER » et « Sync Cloud ».');
+}
+function afficherActeurs() {
+    const reg = regionActeursCourante, b = structActeurs(reg), national = currentUser === 'ASN';
+    const cle = cleMoisActeurs(), act = b.activite[cle] || {};
+    document.getElementById('dbRegion').textContent = reg;
+    const tri = [...b.registre].sort((x, y) => (x.type + x.nom).localeCompare(y.type + y.nom));
+    document.getElementById('registreBody').innerHTML = tri.length ? tri.map(a => '<tr><td>' + TYPES_ACTEURS[a.type] + '</td><td>' + a.nom + '</td><td>' + (a.localisation || '-') + '</td>' + (national ? '' : '<td><button onclick="supprimerActeur(\'' + a.id + '\')" style="background:#d32f2f;color:white;border:none;border-radius:5px;padding:4px 8px;cursor:pointer;">🗑️</button></td>') + '</tr>').join('') : '<tr><td colspan="4">Registre vide. Ajoutez vos ASL, groupements, assistants trésoriers et entreprises.</td></tr>';
+    document.getElementById('activiteBody').innerHTML = tri.length ? tri.map(a => {
+        const v = act[a.id] || {actif: false, montant: 0};
+        const montant = a.type === 'assistant' ? '-' : (national ? (v.montant || 0).toLocaleString() : '<input type="text" inputmode="decimal" id="montant_' + a.id + '" value="' + (v.montant ? String(v.montant).replace('.', ',') : '') + '" style="width:90px;padding:4px;">');
+        return '<tr><td style="text-align:center;"><input type="checkbox" id="actif_' + a.id + '"' + (v.actif ? ' checked' : '') + (national ? ' disabled' : '') + '></td><td>' + TYPES_ACTEURS[a.type] + '</td><td>' + a.nom + '</td><td>' + montant + '</td></tr>';
+    }).join('') : '<tr><td colspan="4">Le registre est vide.</td></tr>';
+    const t = totauxActeurs(reg, cle), saisi = !!b.activite[cle];
+    document.getElementById('resumeActeurs').innerHTML = saisi ? Object.keys(TYPES_ACTEURS).filter(k => t[k].total).map(k => TYPES_ACTEURS[k] + ' : <b>' + t[k].actifs + '/' + t[k].total + '</b>').join('<br>') || '-' : '<i>Mois non encore enregistré</i>';
+    const inactifs = saisi ? tri.filter(a => !(act[a.id] && act[a.id].actif)) : [];
+    document.getElementById('listeInactifs').innerHTML = saisi && inactifs.length ? '<b>📞 Inactifs en ' + cle.split('|')[1] + ' (' + inactifs.length + ') :</b> ' + inactifs.map(a => a.nom).join(', ') : '';
 }
 
 function toggleAssistant() { const box = document.getElementById('assistantBox'), btn = document.getElementById('btnAssistant'); if (box.style.display === 'none' || box.style.display === '') { box.style.display = 'block'; btn.style.display = 'none'; } else { box.style.display = 'none'; btn.style.display = 'block'; } }
@@ -639,13 +781,13 @@ function analyserQuestion(q) {
     const totalEntreprisesContrib = donnees.reduce((s,d) => s + (d.entreprisesContrib||0), 0);
     const fnTransmis = donnees.reduce((s,d) => s + (d.fnTransmis||0), 0);
     let totalActeurs = 0, acteursActifs = 0;
-    for (const region in baseActeurs) { totalActeurs += baseActeurs[region].length; acteursActifs += baseActeurs[region].filter(a => a.statut === 'actif').length; }
+    for (const region in baseActeurs) { totalActeurs += listeActeursPlate(region).length; acteursActifs += listeActeursPlate(region).filter(a => a.statut === 'actif').length; }
 
     if (q.includes('diagnostic') || q.includes('complet')) return `📊 <b>DIAGNOSTIC</b><br>💰 FN=${totalFN.toLocaleString()} USD | Trans=${getTaux(fnTransmis,totalFN*0.20)}%<br>👥 Amis:${getTaux(totalAmis,totalCroyants)}% | ASL:${getTaux(totalASLActives,totalASL)}% | Grp:${getTaux(totalGrpActifs,totalGrp)}% | Entr:${getTaux(totalEntreprisesContrib,totalEntreprises)}%<br>🗄️ ${totalActeurs} acteurs (${acteursActifs} actifs)<br>📊 ${nbReponses}/11 répondu | ${nonSoumis.length} non soumis`;
-    if (q.includes('inactif')) { let r=''; for(const reg in baseActeurs){const ia=baseActeurs[reg].filter(a=>a.statut==='inactif'); if(ia.length) r+=`• ${reg}: ${ia.length}<br>`;} return r||'✅ Aucun inactif.'; }
+    if (q.includes('inactif')) { let r=''; for(const reg in baseActeurs){const ia=listeActeursPlate(reg).filter(a=>a.statut==='inactif'); if(ia.length) r+=`• ${reg}: ${ia.length}<br>`;} return r||'✅ Aucun inactif.'; }
     if (q.includes('taux')||q.includes('participation')) return `📊 <b>TAUX</b><br>👥 Amis: ${getTaux(totalAmis,totalCroyants)}%<br>🏛️ ASL: ${getTaux(totalASLActives,totalASL)}%<br>🏘️ Grp: ${getTaux(totalGrpActifs,totalGrp)}%<br>🏢 Entr: ${getTaux(totalEntreprisesContrib,totalEntreprises)}%`;
     if (q.includes('top')) return `🏆 <b>TOP FN</b><br>${trieFN.slice(0,5).map((d,i)=>`${i+1}. ${d.region}: ${(d.fn||0).toLocaleString()} USD`).join('<br>')}`;
-    for(const d of donnees) if(q.includes(d.region.toLowerCase())){const a=baseActeurs[d.region]||[]; return `📊 <b>${d.region}</b> : FN=${(d.fn||0).toLocaleString()} USD | Amis=${getTaux(d.amis||0,d.totalCroyants||0)}% | ASL=${getTaux(d.aslActives||0,d.totalAsl||0)}% | Grp=${getTaux(d.grpActifs||0,d.totalGroupements||0)}% | Entr=${getTaux(d.entreprisesContrib||0,d.totalEntreprises||0)}% | 🗄️ ${a.length} acteurs`;}
+    for(const d of donnees) if(q.includes(d.region.toLowerCase())){const a=listeActeursPlate(d.region); return `📊 <b>${d.region}</b> : FN=${(d.fn||0).toLocaleString()} USD | Amis=${getTaux(d.amis||0,d.totalCroyants||0)}% | ASL=${getTaux(d.aslActives||0,d.totalAsl||0)}% | Grp=${getTaux(d.grpActifs||0,d.totalGroupements||0)}% | Entr=${getTaux(d.entreprisesContrib||0,d.totalEntreprises||0)}% | 🗄️ ${a.length} acteurs`;}
     if(q.includes('qui a envoyé')){const s=donnees.filter(d=>(d.fn||0)>0||(d.amis||0)>0);return s.length?`✅ ${s.length}/11 : ${s.map(d=>d.region).join(', ')}`:'📊 Aucune.';}
     return `💡 Essayez : "Diagnostic complet", "Qui est inactif ?", "Taux de participation", "Top FN", "Analyse CRB Katanga"`;
 }
