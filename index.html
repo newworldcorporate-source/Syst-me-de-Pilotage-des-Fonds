@@ -148,6 +148,13 @@
                 <th onclick="trierTableau('region')">Structure ↕</th><th onclick="trierTableau('fn')">FN ↕</th><th>FD</th><th>Croyants</th><th>%Amis</th><th>ASL Tot</th><th>%ASL</th><th>Grp Tot</th><th>%Grp</th><th>Entr Tot</th><th>%Entr</th><th>FN→BN</th><th>Marq→BN</th><th>Loy→BN</th><th>Thésaur.</th>
             </tr></thead><tbody id="detailBody"></tbody></table></div>
             
+            <div class="section-title">🗂️ REGISTRE DES CONTRIBUTEURS (ASL, GROUPEMENTS, ENTREPRISES)</div>
+            <div class="box">
+                <p style="font-size:0.8em;color:#555;margin:0 0 8px;">Nombre d'acteurs inscrits par chaque structure et nombre de ceux qui ont contribué au moins un mois de l'exercice (en espèces ou en nature).</p>
+                <table><thead><tr><th>Structure</th><th>ASL inscrites</th><th>ASL ayant contribué</th><th>Groupements inscrits</th><th>Groupements ayant contribué</th><th>Entreprises inscrites</th><th>Entreprises ayant contribué</th><th>Liste</th></tr></thead><tbody id="registreNationalBody"></tbody></table>
+                <button class="btn-submit" style="margin-top:10px;background:#1565c0;" onclick="exporterContributeurs()">⬇️ Télécharger la liste complète des contributeurs (Excel / CSV)</button>
+            </div>
+
             <div class="section-title">💬 OBSERVATIONS</div>
             <div class="box"><div id="difficultesContent">Aucune observation signalée.</div></div>
             <div class="section-title">📋 RECOMMANDATIONS</div>
@@ -155,6 +162,7 @@
         </div>
         
         <div id="vueCRB" style="display:none;">
+            <div id="rappelRegistre" style="display:none;background:#fff3e0;border-left:5px solid #ef6c00;padding:12px 15px;border-radius:8px;margin:10px 0;font-size:0.9em;"></div>
             <div class="section-title">📊 VOS EFFECTIFS</div>
             <div class="cards">
                 <div class="card blue"><div class="value" id="monTotalCroyants">0</div><div class="label">👥 Total Croyants</div></div>
@@ -277,6 +285,11 @@
                 <div class="form-group"><label>Localisation</label><input type="text" id="localisationActeur" placeholder="Village / quartier"></div>
             </div>
             <button class="btn-submit" onclick="ajouterActeur()" style="margin-bottom:10px;">➕ Ajouter au registre</button>
+            <details style="margin-bottom:10px;"><summary style="cursor:pointer;color:#1565c0;font-weight:bold;font-size:0.9em;">➕➕ Inscrire plusieurs acteurs d'un coup (copier-coller d'une liste)</summary>
+                <p style="font-size:0.78em;color:#555;margin:6px 0;">Choisissez le type ci-dessus, puis collez la liste : <b>un acteur par ligne</b>. Pour ajouter la localisation, écrivez-la après un point-virgule. Exemple : <i>ASL de Mbandaka II ; Mbandaka</i></p>
+                <textarea id="listeActeursGroupee" rows="6" style="width:100%;padding:8px;border:2px solid #e0e0e0;border-radius:8px;font-size:0.85em;" placeholder="ASL de Mbandaka I ; Mbandaka&#10;ASL de Mbandaka II ; Mbandaka&#10;ASL de Bikoro ; Bikoro"></textarea>
+                <button class="btn-submit" onclick="ajouterActeursGroupes()" style="margin-top:6px;">➕ Inscrire toute la liste</button>
+            </details>
         </div>
         <div class="box" style="max-height:220px; overflow-y:auto;">
             <table><thead><tr><th>Type</th><th>Nom</th><th>Localisation</th><th id="colSupprimer">Retirer</th></tr></thead><tbody id="registreBody"></tbody></table>
@@ -409,6 +422,7 @@ function trierTableau(col) {
 }
 
 function afficher() {
+    afficherRegistreNational(); afficherRappelRegistre();
     if (currentUser === 'ASN') {
         const donnees = agreger();
         const totalFN = donnees.reduce((s,d) => s + (d.fn||0), 0);
@@ -661,7 +675,7 @@ function structActeurs(reg) {
     b.registre = b.registre || []; b.activite = b.activite || {};
     return b;
 }
-function sauverActeurs(reg) { baseActeurs[reg].modifie = true; localStorage.setItem('base_acteurs', JSON.stringify(baseActeurs)); }
+function sauverActeurs(reg) { baseActeurs[reg].modifie = true; localStorage.setItem('base_acteurs', JSON.stringify(baseActeurs));  afficherRappelRegistre(); }
 function cleMoisActeurs() { return (parseInt(document.getElementById('exerciceActeur').value) || 183) + '|' + document.getElementById('moisActeur').value; }
 // Format envoyé au Google Sheet (colonnes Type, Nom, Localisation, Statut, Montant, Mois, Date)
 function aplatirActeurs(reg) {
@@ -709,6 +723,65 @@ function totauxActeurs(reg, cle) {
     Object.keys(TYPES_ACTEURS).forEach(k => t[k] = {total: 0, actifs: 0});
     b.registre.forEach(a => { if (!t[a.type]) return; t[a.type].total++; if (act[a.id] && act[a.id].actif) t[a.type].actifs++; });
     return t;
+}
+// Inscription de plusieurs acteurs d'un coup (un par ligne, « nom ; localisation »)
+function ajouterActeursGroupes() {
+    const reg = regionActeursCourante, b = structActeurs(reg);
+    const type = document.getElementById('typeActeur').value;
+    const lignes = document.getElementById('listeActeursGroupee').value.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    let ajoutes = 0, doublons = 0;
+    lignes.forEach(l => {
+        const [nom, ...loc] = l.split(';');
+        const n = (nom || '').trim(); if (!n) return;
+        if (b.registre.some(a => a.type === type && a.nom.toLowerCase() === n.toLowerCase())) { doublons++; return; }
+        b.registre.push({id: nouvelId(), type, nom: n, localisation: loc.join(';').trim()});
+        ajoutes++;
+    });
+    if (!ajoutes) { alert(doublons ? 'Tous ces acteurs sont déjà inscrits.' : 'Collez d\'abord une liste (un acteur par ligne).'); return; }
+    sauverActeurs(reg);
+    document.getElementById('listeActeursGroupee').value = '';
+    afficherActeurs();
+    synchroniserGoogleSheets();
+    alert('✅ ' + ajoutes + ' acteur(s) inscrit(s)' + (doublons ? ', ' + doublons + ' déjà présent(s)' : '') + '.');
+}
+// Pour chaque acteur : a-t-il contribué au moins un mois de l'exercice ?
+function contributeursExercice(reg) {
+    const b = structActeurs(reg);
+    const ex = String(Math.max(183, ...donnees.map(d => parseInt(d.exercice) || 183)));
+    return b.registre.map(a => {
+        const moisActifs = ORDRE_MOIS.filter(m => { const v = (b.activite[ex + '|' + m] || {})[a.id]; return v && v.actif; });
+        return {...a, moisActifs};
+    });
+}
+function afficherRegistreNational() {
+    const corps = document.getElementById('registreNationalBody'); if (!corps) return;
+    corps.innerHTML = STRUCTURES.map(s => {
+        const l = contributeursExercice(s);
+        const c = t => { const x = l.filter(a => a.type === t); return [x.length, x.filter(a => a.moisActifs.length).length]; };
+        const [asl, aslC] = c('asl'), [grp, grpC] = c('groupement'), [ent, entC] = c('entreprise');
+        const vide = !l.length;
+        return '<tr' + (vide ? ' style="background:#fff3e0;"' : '') + '><td><strong>' + echapper(s) + '</strong></td><td>' + asl + '</td><td>' + aslC + '</td><td>' + grp + '</td><td>' + grpC + '</td><td>' + ent + '</td><td>' + entC + '</td><td>' + (vide ? '<span style="color:#ef6c00;">registre vide</span>' : '<button onclick="regionActeursCourante=\'' + s + '\'; ouvrirBaseDonnees();" style="background:#7b1fa2;color:white;border:none;border-radius:5px;padding:4px 8px;cursor:pointer;">Voir</button>') + '</td></tr>';
+    }).join('');
+}
+function exporterContributeurs() {
+    const lignes = [['Structure', 'Type', 'Nom', 'Localisation', 'A contribué (au moins un mois)', 'Mois de contribution']];
+    const libelle = {asl: 'ASL', groupement: 'Groupement', assistant: 'Assistant trésorier', entreprise: 'Entreprise'};
+    STRUCTURES.forEach(s => contributeursExercice(s).forEach(a => lignes.push([s, libelle[a.type] || a.type, a.nom, a.localisation || '', a.moisActifs.length ? 'Oui' : 'Non', a.moisActifs.join(' ')])));
+    if (lignes.length === 1) { alert('Aucun acteur inscrit pour le moment.'); return; }
+    const csv = '\ufeff' + lignes.map(l => l.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(';')).join('\r\n');
+    const lien = document.createElement('a');
+    lien.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8'}));
+    lien.download = 'Contributeurs_par_structure_' + new Date().toISOString().slice(0, 10) + '.csv';
+    document.body.appendChild(lien); lien.click(); document.body.removeChild(lien);
+}
+function afficherRappelRegistre() {
+    const zone = document.getElementById('rappelRegistre'); if (!zone || !currentUser || currentUser === 'ASN') return;
+    const b = structActeurs(currentUser);
+    const n = t => b.registre.filter(a => a.type === t).length;
+    const manque = ['asl', 'groupement', 'entreprise'].filter(t => !n(t)).map(t => ({asl: 'ASL', groupement: 'groupements', entreprise: 'entreprises'})[t]);
+    if (!b.registre.length) { zone.style.display = 'block'; zone.innerHTML = '⚠️ <b>Votre registre des acteurs est vide.</b> L\'Assemblée Nationale a besoin de la liste de vos ASL, groupements et entreprises, et de savoir lesquels contribuent. Cliquez sur « Base Acteurs » pour les inscrire (vous pouvez coller toute une liste d\'un coup).'; }
+    else if (manque.length && manque.length < 3) { zone.style.display = 'block'; zone.innerHTML = 'ℹ️ Votre registre ne contient encore aucun(e) : <b>' + manque.join(', ') + '</b>. S\'il y en a dans votre structure, merci de les inscrire dans « Base Acteurs ».'; }
+    else zone.style.display = 'none';
 }
 function ouvrirBaseDonnees() {
     const national = currentUser === 'ASN';
