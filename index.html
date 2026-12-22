@@ -395,8 +395,9 @@ function getTaux(num, den) { return den > 0 ? Math.round(num/den*100) : 0; }
 function tauxThesaurisation(d) {
     const marques = (d.temples||0)+(d.international||0)+(d.continental||0)+(d.mausolee||0)+(d.socioEco||0);
     const du = 0.20*(d.fn||0) + marques + (d.loyers||0);
-    const transmis = (d.fnTransmis||0) + (d.marquesTransmis||0) + (d.loyersTransmis||0);
-    return getTaux(Math.max(0, du - transmis), du);
+    // Chaque catégorie est comptée séparément : un excédent transmis sur une catégorie (ex. un solde de l'exercice précédent) ne masque pas un retard sur une autre.
+    const retenu = Math.max(0, 0.20*(d.fn||0) - (d.fnTransmis||0)) + Math.max(0, marques - (d.marquesTransmis||0)) + Math.max(0, (d.loyers||0) - (d.loyersTransmis||0));
+    return getTaux(retenu, du);
 }
 function getStatutThesaurisation(taux) { if (taux > 50) return ['🔴 THÉSAURISATION', 'statut-red']; if (taux > 20) return ['🟠 RISQUE', 'statut-orange']; if (taux > 0) return ['🟡 LÉGER', 'statut-yellow']; return ['🟢 OK', 'statut-green']; }
 
