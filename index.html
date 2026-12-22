@@ -105,7 +105,7 @@
             <button class="btn-sync" onclick="synchroniserGoogleSheets()">☁️ Sync Cloud</button>
             <button class="btn-db" onclick="ouvrirBaseDonnees()">🗄️ Base Acteurs</button>
             <button class="btn-pdf" onclick="exporterPDF()">📄 Exporter PDF</button>
-            <button class="btn-reset" onclick="resetDonnees()">🔄 Reset</button>
+            
             <button class="btn-logout" onclick="logout()">Se déconnecter</button>
         </div>
     </div>
@@ -197,8 +197,8 @@
                 <h2>📝 SAISIE MENSUELLE</h2>
                 <div class="section-title" style="margin-top:0;">📊 EFFECTIFS</div>
                 <div class="form-row">
-                    <div class="form-group"><label>Exercice</label><input type="number" id="exercice" value="183"></div>
-                    <div class="form-group"><label>Mois</label><select id="mois"><option>Janvier</option><option>Février</option><option>Mars</option><option>Avril</option><option>Mai</option><option selected>Juin</option><option>Juillet</option><option>Août</option><option>Septembre</option><option>Octobre</option><option>Novembre</option><option>Décembre</option></select></div>
+                    <div class="form-group"><label>Exercice</label><input type="number" id="exercice" value="183" onchange="remplirFormulaire()"></div>
+                    <div class="form-group"><label>Mois</label><select id="mois" onchange="remplirFormulaire()"><option>Mai</option><option>Juin</option><option>Juillet</option><option>Août</option><option>Septembre</option><option>Octobre</option><option>Novembre</option><option>Décembre</option><option>Janvier</option><option>Février</option><option>Mars</option><option>Avril</option></select><span id="infoMoisSaisi" style="font-size:0.75em;color:#1565c0;margin-top:4px;"></span></div>
                     <div class="form-group"><label>Nombre Total de Croyants</label><input type="text" inputmode="decimal" id="totalCroyantsInput" value="0"></div>
                 </div>
                 <div class="form-row">
@@ -350,6 +350,7 @@ function login() {
         document.getElementById('vueASN').style.display = (currentUser === 'ASN') ? 'block' : 'none';
         document.getElementById('vueCRB').style.display = (currentUser !== 'ASN') ? 'block' : 'none';
         afficher();
+        remplirFormulaire();
     }).catch(() => {
         document.body.style.cursor = '';
         alert('Connexion au serveur impossible. Vérifiez votre connexion internet et réessayez.');
@@ -468,7 +469,7 @@ function afficher() {
                 <td><span class="${stClasse}">${stTexte}</span></td></tr>`;
         });
         document.getElementById('detailBody').innerHTML = detailHTML;
-        document.getElementById('difficultesContent').innerHTML = donnees.filter(d => (d.commentaires && d.commentaires.trim()) || (d.suggestions && d.suggestions.trim()) || (d.defis && d.defis.trim())).length === 0 ? '<p>Aucune observation signalée.</p>' : donnees.filter(d => (d.commentaires && d.commentaires.trim()) || (d.suggestions && d.suggestions.trim()) || (d.defis && d.defis.trim())).map(d => `<div class="difficulte-item"><strong>${d.region} :</strong><br>💬 ${d.commentaires||'-'}<br>💡 ${d.suggestions||'-'}<br>⚠️ ${d.defis||'-'}</div>`).join('');
+        document.getElementById('difficultesContent').innerHTML = donnees.filter(d => (d.commentaires && d.commentaires.trim()) || (d.suggestions && d.suggestions.trim()) || (d.defis && d.defis.trim())).length === 0 ? '<p>Aucune observation signalée.</p>' : donnees.filter(d => (d.commentaires && d.commentaires.trim()) || (d.suggestions && d.suggestions.trim()) || (d.defis && d.defis.trim())).map(d => `<div class="difficulte-item"><strong>${echapper(d.region)} :</strong><br>💬 ${echapper(d.commentaires||'-')}<br>💡 ${echapper(d.suggestions||'-')}<br>⚠️ ${echapper(d.defis||'-')}</div>`).join('');
         
         const nonSoumis = STRUCTURES.filter(s => !donnees.some(d => d.region === s && ((d.fn||0) > 0 || (d.amis||0) > 0))).map(s => ({region: s}));
         let dec = '';
@@ -509,20 +510,46 @@ function afficher() {
 
 function exporterPDF() { window.print(); }
 function synchroniserGoogleSheets() {
-    document.getElementById('syncMsg').style.display = 'block'; document.getElementById('syncMsg').textContent = '🔄 Sync...'; document.getElementById('syncMsg').style.background = '#e3f2fd';
+    const msg = document.getElementById('syncMsg');
+    const afficherMsg = (texte, fond, duree) => { msg.style.display = 'block'; msg.textContent = texte; msg.style.background = fond; if (duree) setTimeout(() => msg.style.display = 'none', duree); };
+    afficherMsg('🔄 Envoi en cours…', '#e3f2fd');
     const form = document.createElement('form'); form.method = 'POST'; form.action = GOOGLE_SHEETS_URL; form.target = 'hiddenFrame';
     const input = document.createElement('input'); input.type = 'hidden'; input.name = 'data';
     const aEnvoyer = currentUser === 'ASN' ? donnees : donnees.filter(d => d.region === currentUser);
     const acteursAEnvoyer = {};
-    (currentUser === 'ASN' ? [] : [currentUser]).forEach(reg => { if (baseActeurs[reg]) { acteursAEnvoyer[reg] = aplatirActeurs(reg); baseActeurs[reg].modifie = false; } });
-    localStorage.setItem('base_acteurs', JSON.stringify(baseActeurs));
+    (currentUser === 'ASN' ? [] : [currentUser]).forEach(reg => { if (baseActeurs[reg]) acteursAEnvoyer[reg] = aplatirActeurs(reg); });
     input.value = JSON.stringify({action:'export', structure: currentUser, code: codeAcces, donnees: aEnvoyer, baseActeurs: acteursAEnvoyer});
     form.appendChild(input); document.body.appendChild(form); form.submit(); document.body.removeChild(form);
-    document.getElementById('syncMsg').textContent = '✅ Données envoyées !'; document.getElementById('syncMsg').style.background = '#e8f5e9';
-    setTimeout(() => document.getElementById('syncMsg').style.display = 'none', 5000);
-    // Relit le serveur quelques secondes plus tard pour afficher les données à jour
-    setTimeout(() => { lireServeur(currentUser, codeAcces).then(rep => { if (rep && rep.status === 'ok') { fusionner(rep); afficher(); } }).catch(() => {}); }, 6000);
+    // Vérification : on relit le serveur et on compare avec ce qui a été envoyé
+    const verifier = (essai) => lireServeur(currentUser, codeAcces).then(rep => {
+        if (!rep || rep.status !== 'ok') throw new Error('lecture');
+        const recu = rep.donnees || [];
+        const manquants = aEnvoyer.filter(d => !recu.some(s => s.region === d.region && String(s.mois) === String(d.mois) && (parseInt(s.exercice) || 183) === (parseInt(d.exercice) || 183) && Math.abs((Number(s.fn) || 0) - (Number(d.fn) || 0)) < 0.01 && (Number(s.amis) || 0) === (Number(d.amis) || 0)));
+        const nbActeursEnvoyes = currentUser === 'ASN' ? 0 : (acteursAEnvoyer[currentUser] || []).length;
+        const nbActeursRecus = ((rep.acteurs || {})[currentUser] || []).length;
+        if (manquants.length || nbActeursRecus < nbActeursEnvoyes) {
+            if (essai < 2) return new Promise(r => setTimeout(r, 6000)).then(() => verifier(essai + 1));
+            afficherMsg('⚠️ Données NON reçues par le serveur (' + (manquants.length ? manquants.map(d => d.mois).join(', ') : 'base des acteurs') + '). Vérifiez votre connexion internet et recliquez sur « Sync Cloud ».', '#ffebee');
+            return;
+        }
+        if (baseActeurs[currentUser] && !Array.isArray(baseActeurs[currentUser])) { baseActeurs[currentUser].modifie = false; localStorage.setItem('base_acteurs', JSON.stringify(baseActeurs)); }
+        fusionner(rep); afficher();
+        afficherMsg('✅ Données reçues par le serveur.', '#e8f5e9', 6000);
+    }).catch(() => afficherMsg('⚠️ Impossible de vérifier l\'envoi (connexion internet ?). Recliquez sur « Sync Cloud » plus tard.', '#fff3e0'));
+    setTimeout(() => verifier(0), 6000);
 }
+// Remplit le formulaire avec le rapport déjà saisi pour le mois choisi (sinon le vide)
+function remplirFormulaire() {
+    if (!currentUser || currentUser === 'ASN') return;
+    const ex = parseInt(document.getElementById('exercice').value) || 183, mois = document.getElementById('mois').value;
+    const d = donnees.find(x => x.region === currentUser && x.mois === mois && (parseInt(x.exercice) || 183) === ex) || {};
+    const nombres = ['totalCroyants', 'amis', 'totalAsl', 'aslActives', 'totalGroupements', 'grpActifs', 'totalEntreprises', 'entreprisesContrib', 'totalAsst', 'asstActifs', 'eduASL', 'secteurs', 'approfondissement', 'autresSeances', 'fn', 'fd', 'loyers', 'temples', 'international', 'continental', 'mausolee', 'socioEco', 'fnTransmis', 'marquesTransmis', 'loyersTransmis'];
+    nombres.forEach(k => { const e = document.getElementById(k + 'Input'); if (e) e.value = String(Number(d[k]) || 0).replace('.', ','); });
+    ['commentaires', 'suggestions', 'defis'].forEach(k => { const e = document.getElementById(k + 'Input'); if (e) e.value = d[k] || ''; });
+    const info = document.getElementById('infoMoisSaisi');
+    if (info) info.textContent = d.region ? '✏️ Ce mois est déjà saisi : ses valeurs sont affichées, corrigez ce qui doit l\'être puis cliquez sur « ENVOYER ».' : '';
+}
+function echapper(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])); }
 function resetDonnees() { if (confirm('⚠️ Remettre à zéro ?')) { localStorage.removeItem('donnees_asn'); localStorage.removeItem('base_acteurs'); location.reload(); } }
 
 // Lit un nombre saisi avec une virgule ou un point (ex. 1 250,50)
@@ -728,16 +755,17 @@ function enregistrerActivite(silencieux) {
     b.activite[cle] = act;
     sauverActeurs(reg);
     afficherActeurs();
-    if (!silencieux) alert('✅ Activité de ' + cle.split('|')[1] + ' enregistrée. Pensez à cliquer sur « Sync Cloud ».');
+    if (!silencieux) { synchroniserGoogleSheets(); alert('✅ Activité de ' + cle.split('|')[1] + ' enregistrée et envoyée.'); }
 }
 function reporterDansRapport() {
     if (!regionActeursCourante || currentUser === 'ASN') return;
     enregistrerActivite(true);
     const cle = cleMoisActeurs(), t = totauxActeurs(regionActeursCourante, cle);
     const champs = {totalAslInput: t.asl.total, aslActivesInput: t.asl.actifs, totalGroupementsInput: t.groupement.total, grpActifsInput: t.groupement.actifs, totalAsstInput: t.assistant.total, asstActifsInput: t.assistant.actifs, totalEntreprisesInput: t.entreprise.total, entreprisesContribInput: t.entreprise.actifs};
-    Object.keys(champs).forEach(id => { const e = document.getElementById(id); if (e) e.value = champs[id]; });
     document.getElementById('exercice').value = cle.split('|')[0];
     document.getElementById('mois').value = cle.split('|')[1];
+    remplirFormulaire();
+    Object.keys(champs).forEach(id => { const e = document.getElementById(id); if (e) e.value = champs[id]; });
     fermerBaseDonnees();
     alert('✅ Totaux de ' + cle.split('|')[1] + ' reportés dans le rapport mensuel (ASL, groupements, assistants trésoriers, entreprises). Complétez les autres champs, puis cliquez sur « ENVOYER » et « Sync Cloud ».');
 }
@@ -746,16 +774,16 @@ function afficherActeurs() {
     const cle = cleMoisActeurs(), act = b.activite[cle] || {};
     document.getElementById('dbRegion').textContent = reg;
     const tri = [...b.registre].sort((x, y) => (x.type + x.nom).localeCompare(y.type + y.nom));
-    document.getElementById('registreBody').innerHTML = tri.length ? tri.map(a => '<tr><td>' + TYPES_ACTEURS[a.type] + '</td><td>' + a.nom + '</td><td>' + (a.localisation || '-') + '</td>' + (national ? '' : '<td><button onclick="supprimerActeur(\'' + a.id + '\')" style="background:#d32f2f;color:white;border:none;border-radius:5px;padding:4px 8px;cursor:pointer;">🗑️</button></td>') + '</tr>').join('') : '<tr><td colspan="4">Registre vide. Ajoutez vos ASL, groupements, assistants trésoriers et entreprises.</td></tr>';
+    document.getElementById('registreBody').innerHTML = tri.length ? tri.map(a => '<tr><td>' + TYPES_ACTEURS[a.type] + '</td><td>' + echapper(a.nom) + '</td><td>' + echapper(a.localisation || '-') + '</td>' + (national ? '' : '<td><button onclick="supprimerActeur(\'' + a.id + '\')" style="background:#d32f2f;color:white;border:none;border-radius:5px;padding:4px 8px;cursor:pointer;">🗑️</button></td>') + '</tr>').join('') : '<tr><td colspan="4">Registre vide. Ajoutez vos ASL, groupements, assistants trésoriers et entreprises.</td></tr>';
     document.getElementById('activiteBody').innerHTML = tri.length ? tri.map(a => {
         const v = act[a.id] || {actif: false, montant: 0};
         const montant = a.type === 'assistant' ? '-' : (national ? (v.montant || 0).toLocaleString() : '<input type="text" inputmode="decimal" id="montant_' + a.id + '" value="' + (v.montant ? String(v.montant).replace('.', ',') : '') + '" style="width:90px;padding:4px;">');
-        return '<tr><td style="text-align:center;"><input type="checkbox" id="actif_' + a.id + '"' + (v.actif ? ' checked' : '') + (national ? ' disabled' : '') + '></td><td>' + TYPES_ACTEURS[a.type] + '</td><td>' + a.nom + '</td><td>' + montant + '</td></tr>';
+        return '<tr><td style="text-align:center;"><input type="checkbox" id="actif_' + a.id + '"' + (v.actif ? ' checked' : '') + (national ? ' disabled' : '') + '></td><td>' + TYPES_ACTEURS[a.type] + '</td><td>' + echapper(a.nom) + '</td><td>' + montant + '</td></tr>';
     }).join('') : '<tr><td colspan="4">Le registre est vide.</td></tr>';
     const t = totauxActeurs(reg, cle), saisi = !!b.activite[cle];
     document.getElementById('resumeActeurs').innerHTML = saisi ? Object.keys(TYPES_ACTEURS).filter(k => t[k].total).map(k => TYPES_ACTEURS[k] + ' : <b>' + t[k].actifs + '/' + t[k].total + '</b>').join('<br>') || '-' : '<i>Mois non encore enregistré</i>';
     const inactifs = saisi ? tri.filter(a => !(act[a.id] && act[a.id].actif)) : [];
-    document.getElementById('listeInactifs').innerHTML = saisi && inactifs.length ? '<b>📞 Inactifs en ' + cle.split('|')[1] + ' (' + inactifs.length + ') :</b> ' + inactifs.map(a => a.nom).join(', ') : '';
+    document.getElementById('listeInactifs').innerHTML = saisi && inactifs.length ? '<b>📞 Inactifs en ' + cle.split('|')[1] + ' (' + inactifs.length + ') :</b> ' + inactifs.map(a => echapper(a.nom)).join(', ') : '';
 }
 
 function toggleAssistant() { const box = document.getElementById('assistantBox'), btn = document.getElementById('btnAssistant'); if (box.style.display === 'none' || box.style.display === '') { box.style.display = 'block'; btn.style.display = 'none'; } else { box.style.display = 'none'; btn.style.display = 'block'; } }
